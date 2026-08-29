@@ -11,14 +11,14 @@ datasource db {
 // ─── USERS ────────────────────────────────────────────────────────────────────
 
 model User {
-  id               String           @id
+  id               String           @id @default(uuid())
   name             String
   email            String           @unique
   password         String
   role             String           @default("VIEWER")
   isActive         Boolean          @default(true)
   createdAt        DateTime         @default(now())
-  updatedAt        DateTime
+  updatedAt        DateTime @updatedAt
 
   auditLogs        AuditLog[]
   boqRevisions     BOQRevision[]
@@ -33,7 +33,7 @@ model User {
 // ─── PROJECTS ─────────────────────────────────────────────────────────────────
 
 model Project {
-  id               String           @id
+  id               String           @id @default(uuid())
   projectCode      String           @unique
   name             String
   client           String
@@ -46,7 +46,7 @@ model Project {
   contractDuration Int
   status           String           @default("ACTIVE")
   createdAt        DateTime         @default(now())
-  updatedAt        DateTime
+  updatedAt        DateTime @updatedAt
 
   activities       Activity[]
   auditLogs        AuditLog[]
@@ -63,7 +63,7 @@ model Project {
 }
 
 model ProjectMember {
-  id        String  @id
+  id        String  @id @default(uuid())
   projectId String
   userId    String
   role      String  @default("VIEWER")
@@ -78,7 +78,7 @@ model ProjectMember {
 // ─── CONTRACT ─────────────────────────────────────────────────────────────────
 
 model Contract {
-  id                String   @id
+  id                String   @id @default(uuid())
   projectId         String   @unique
   contractNumber    String
   contractType      String   @default("LUMP_SUM")
@@ -91,7 +91,7 @@ model Contract {
   completionDate    DateTime
   status            String   @default("ACTIVE")
   createdAt         DateTime @default(now())
-  updatedAt         DateTime
+  updatedAt         DateTime @updatedAt
 
   project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -101,7 +101,7 @@ model Contract {
 // ─── BOQ ─────────────────────────────────────────────────────────────────────
 
 model BOQItem {
-  id             String         @id
+  id             String         @id @default(uuid())
   projectId      String
   boqNo          String
   description    String
@@ -120,7 +120,7 @@ model BOQItem {
   sortOrder      Int            @default(0)
   rowType        String         @default("ITEM")
   createdAt      DateTime       @default(now())
-  updatedAt      DateTime
+  updatedAt      DateTime @updatedAt
 
   project        Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   revisions      BOQRevision[]
@@ -130,7 +130,7 @@ model BOQItem {
 }
 
 model BOQRevision {
-  id        String   @id
+  id        String   @id @default(uuid())
   boqItemId String
   oldQty    Float
   newQty    Float
@@ -149,7 +149,7 @@ model BOQRevision {
 // ─── ACTIVITIES ───────────────────────────────────────────────────────────────
 
 model Activity {
-  id              String           @id
+  id              String           @id @default(uuid())
   projectId       String
   activityCode    String
   name            String
@@ -165,7 +165,7 @@ model Activity {
   sortOrder       Int              @default(0)
   status          String           @default("NOT_STARTED")
   createdAt       DateTime         @default(now())
-  updatedAt       DateTime
+  updatedAt       DateTime @updatedAt
 
   project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
   progressRecs    ProgressRecord[]
@@ -176,7 +176,7 @@ model Activity {
 // ─── PROGRESS ─────────────────────────────────────────────────────────────────
 
 model ProgressRecord {
-  id         String    @id
+  id         String    @id @default(uuid())
   projectId  String
   activityId String?
   boqItemId  String?
@@ -199,7 +199,7 @@ model ProgressRecord {
 // ─── DOCUMENTS ────────────────────────────────────────────────────────────────
 
 model Document {
-  id          String   @id
+  id          String   @id @default(uuid())
   projectId   String
   category    String
   title       String
@@ -210,7 +210,7 @@ model Document {
   tags        String[] @default([])
   uploadedBy  String?
   createdAt   DateTime @default(now())
-  updatedAt   DateTime
+  updatedAt   DateTime @updatedAt
 
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -220,7 +220,7 @@ model Document {
 // ─── ISSUES ───────────────────────────────────────────────────────────────────
 
 model Issue {
-  id          String    @id
+  id          String    @id @default(uuid())
   projectId   String
   description String
   location    String?
@@ -228,7 +228,7 @@ model Issue {
   status      String    @default("OPEN")
   dueDate     DateTime?
   createdAt   DateTime  @default(now())
-  updatedAt   DateTime
+  updatedAt   DateTime @updatedAt
 
   project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -238,7 +238,7 @@ model Issue {
 // ─── FILE ATTACHMENTS ─────────────────────────────────────────────────────────
 
 model FileAttachment {
-  id           String    @id
+  id           String    @id @default(uuid())
   projectId    String?
   fileName     String
   fileType     String
@@ -261,7 +261,7 @@ model FileAttachment {
 // ─── IMPORT LOG ───────────────────────────────────────────────────────────────
 
 model ImportLog {
-  id          String   @id
+  id          String   @id @default(uuid())
   module      String
   fileName    String
   totalRows   Int      @default(0)
@@ -278,7 +278,7 @@ model ImportLog {
 // ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
 
 model Notification {
-  id        String    @id
+  id        String    @id @default(uuid())
   projectId String?
   userId    String
   type      String
@@ -297,7 +297,7 @@ model Notification {
 // ─── AUDIT LOG ────────────────────────────────────────────────────────────────
 
 model AuditLog {
-  id        String   @id
+  id        String   @id @default(uuid())
   userId    String
   projectId String?
   action    String
