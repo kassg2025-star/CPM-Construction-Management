@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+
+# Environment — NEVER commit credentials
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Prisma
+prisma/migrations/
+
+# Uploads
+uploads/
+
+# Build output
+build/
+dist/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+# Temporary database test scripts
+check-supabase.mjs
+find-region.mjs
+find-working-region.mjs
+fix-passwords.mjs
+push-schema.mjs
+seed-pg.mjs
+test-pg-direct.mjs
+test-prisma.mjs
+test-supabase.mjs
+

@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+:root {
+  --navy: #1E3A5F;
+  --navy-dark: #0F2340;
+  --navy-light: #2D5282;
+  --orange: #E8740C;
+  --orange-light: #F59332;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #F8FAFC;
+  color: #1A202C;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #F1F5F9; }
+::-webkit-scrollbar-thumb { background: #CBD5E0; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #A0AEC0; }
+
+/* Gantt chart styles */
+.gantt-bar { height: 20px; border-radius: 3px; }
+.gantt-planned { background: #2D5282; }
+.gantt-actual { background: #E8740C; }
+.gantt-critical { background: #C53030; }
+
+/* Status badges */
+.badge-green { background:#D1FAE5; color:#065F46; }
+.badge-yellow { background:#FEF3C7; color:#92400E; }
+.badge-red { background:#FEE2E2; color:#991B1B; }
+.badge-blue { background:#DBEAFE; color:#1E40AF; }
+.badge-gray { background:#F3F4F6; color:#374151; }
+.badge-orange { background:#FFEDD5; color:#9A3412; }
+
+/* Mobile field interface */
+@media (max-width: 768px) {
+  .mobile-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+}
+
+/* Print styles */
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+}
+
+/* KPI card animation */
+.kpi-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(30,58,95,0.12);
+}
+
+/* Table hover */
+.table-row-hover:hover {
+  background: #EFF6FF;
+}
+
+/* Sidebar active */
+.sidebar-active {
+  background: rgba(255,255,255,0.15);
+  border-left: 3px solid #E8740C;
+}
