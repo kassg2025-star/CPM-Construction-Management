@@ -13,3 +13,13 @@ export const prisma =
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
+
+/**
+ * Verifies the database connection is reachable by running a lightweight query.
+ * Called from src/instrumentation.ts at server startup.
+ * Failures are intentionally non-fatal — the server starts regardless and each
+ * API route handles its own Prisma errors.
+ */
+export async function ensureDbConnected(): Promise<void> {
+  await prisma.$queryRaw`SELECT 1`;
+}
