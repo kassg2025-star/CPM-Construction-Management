@@ -1,5 +1,5 @@
 [build]
-  command = "prisma generate && next build"
+  command = "npm install && npx prisma generate && npm run build"
   publish = ".next"
 
 [build.environment]
