@@ -1,41 +1,95 @@
-import { createClient } from "@supabase/supabase-js";
+/**
+ * src/lib/supabase.ts
+ *
+ * All Supabase client construction is deferred to call time — no createClient()
+ * runs at module evaluation. This allows Next.js to import this file during
+ * production builds without crashing when env vars are absent.
+ *
+ * Public variables (NEXT_PUBLIC_*) are safe for browser bundles.
+ * SUPABASE_SERVICE_ROLE_KEY is server-only — never expose to the browser.
+ */
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-
-// Browser-safe client (uses anon key)
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
-
-// Server-only admin client (NEVER import in client components)
-// Only use in API routes / server actions
-export function getSupabaseAdmin() {
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY not set");
-  return createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false },
-  });
-}
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 export const STORAGE_BUCKET = "cpm-files";
 
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+function getUrl(): string {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set");
+  return url;
+}
+
+function getAnonKey(): string {
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!key) throw new Error("NEXT_PUBLIC_SUPABASE_ANON_KEY is not set");
+  return key;
+}
+
+function getServiceKey(): string {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set");
+  return key;
+}
+
+// ─── browser client (anon key, safe for client components) ───────────────────
+
+let _browserClient: SupabaseClient | null = null;
+
 /**
- * Upload a file to Supabase Storage.
- * Returns the storage path and public URL.
- * Call from API routes only (server-side).
+ * Returns the browser-safe Supabase client (anon key).
+ * Use in client components and server components that don't need elevated access.
+ */
+export function getSupabaseBrowser(): SupabaseClient {
+  if (!_browserClient) {
+    _browserClient = createClient(getUrl(), getAnonKey());
+  }
+  return _browserClient;
+}
+
+/**
+ * Named alias kept for any existing callers of `supabase.*`.
+ * Resolves lazily — safe to import at module level.
+ */
+export const supabase: SupabaseClient = new Proxy(
+  {} as SupabaseClient,
+  {
+    get(_target, prop: string | symbol) {
+      return (getSupabaseBrowser() as unknown as Record<string | symbol, unknown>)[prop];
+    },
+  }
+);
+
+// ─── server-only admin client (service-role key, never use in browser) ───────
+
+/**
+ * Returns a fresh server-side Supabase admin client.
+ * Uses the service-role key — call only from API routes or server actions.
+ */
+export function getSupabaseAdmin(): SupabaseClient {
+  return createClient(getUrl(), getServiceKey(), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+// ─── storage helpers (server-side only) ──────────────────────────────────────
+
+/**
+ * Upload a file buffer to Supabase Storage.
+ * Returns the storage path and public URL (null if private).
+ * Call only from API routes / server actions.
  */
 export async function uploadFile(
   file: File | Buffer,
-  path: string,
+  storagePath: string,
   contentType: string,
   isPublic = false
 ): Promise<{ storagePath: string; storageUrl: string | null }> {
   const admin = getSupabaseAdmin();
   const { data, error } = await admin.storage
     .from(STORAGE_BUCKET)
-    .upload(path, file, {
-      contentType,
-      upsert: false,
-    });
+    .upload(storagePath, file, { contentType, upsert: false });
 
   if (error) throw new Error(`Upload failed: ${error.message}`);
 
@@ -51,7 +105,8 @@ export async function uploadFile(
 }
 
 /**
- * Get a signed URL for a private file (valid for 1 hour).
+ * Get a signed URL for a private file (default: valid for 1 hour).
+ * Call only from API routes / server actions.
  */
 export async function getSignedUrl(
   storagePath: string,
@@ -67,7 +122,8 @@ export async function getSignedUrl(
 }
 
 /**
- * Delete a file from storage.
+ * Delete a file from Supabase Storage.
+ * Call only from API routes / server actions.
  */
 export async function deleteFile(storagePath: string): Promise<void> {
   const admin = getSupabaseAdmin();
