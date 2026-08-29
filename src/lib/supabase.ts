@@ -1,15 +1,29 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-// Browser-safe client (uses anon key)
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+let browserClient: SupabaseClient | undefined;
+
+// Browser-safe client (uses anon key). Created lazily so importing this
+// module never throws when env vars aren't present (e.g. during build).
+export function getSupabase(): SupabaseClient {
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error(
+      "NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY not set"
+    );
+  }
+  if (!browserClient) {
+    browserClient = createClient(supabaseUrl, supabaseAnonKey);
+  }
+  return browserClient;
+}
 
 // Server-only admin client (NEVER import in client components)
 // Only use in API routes / server actions
 export function getSupabaseAdmin() {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl) throw new Error("NEXT_PUBLIC_SUPABASE_URL not set");
   if (!serviceKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY not set");
   return createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false },

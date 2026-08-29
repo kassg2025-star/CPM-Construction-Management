@@ -13,3 +13,15 @@ export const prisma =
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
+
+let dbConnectPromise: Promise<void> | undefined;
+
+export function ensureDbConnected(): Promise<void> {
+  if (!dbConnectPromise) {
+    dbConnectPromise = prisma.$connect().catch((error) => {
+      dbConnectPromise = undefined;
+      throw error;
+    });
+  }
+  return dbConnectPromise;
+}
