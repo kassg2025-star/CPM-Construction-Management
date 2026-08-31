@@ -17,7 +17,17 @@ export async function POST(req: NextRequest) {
 
     const { email, password } = parsed.data;
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        isActive: true,
+        password: true,
+      },
+    });
     if (!user || !user.isActive) return unauthorized("Invalid credentials");
 
     const valid = await verifyPassword(password, user.password);

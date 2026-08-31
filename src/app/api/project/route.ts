@@ -22,6 +22,12 @@ export async function GET(req: NextRequest) {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
+    const { searchParams } = new URL(req.url);
+    // Only compute _count aggregates when explicitly requested (e.g. admin project list page).
+    // ProjectContext and viewer pages never need these counts, so omitting them saves
+    // 3 COUNT sub-queries on every context-driven call.
+    const includeCounts = searchParams.get("counts") === "true";
+
     const projects = await prisma.project.findMany({
       select: {
         id: true,
@@ -40,9 +46,9 @@ export async function GET(req: NextRequest) {
         contract: {
           select: { originalValue: true, valueIncludingVat: true, status: true },
         },
-        _count: {
-          select: { boqItems: true, activities: true, issues: true },
-        },
+        ...(includeCounts
+          ? { _count: { select: { boqItems: true, activities: true, issues: true } } }
+          : {}),
       },
       orderBy: { createdAt: "desc" },
     });

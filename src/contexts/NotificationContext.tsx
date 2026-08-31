@@ -6,6 +6,7 @@ import React, {
   useState,
   useCallback,
 } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 
 export interface Notification {
   id: string;
@@ -27,11 +28,26 @@ interface NotificationContextType {
 
 const NotificationContext = createContext<NotificationContextType | null>(null);
 
+// Roles that have a notification bell in the UI and need the fetch.
+const NOTIF_ROLES = [
+  "SUPER_ADMIN",
+  "PROJECT_MANAGER",
+  "SITE_ENGINEER",
+  "PLANNING_ENGINEER",
+  "QUANTITY_SURVEYOR",
+  "QAQC_ENGINEER",
+  "HSE_OFFICER",
+  "PROCUREMENT_OFFICER",
+  "STOREKEEPER",
+  "ACCOUNTANT",
+];
+
 export function NotificationProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { user, loading: authLoading } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -51,10 +67,19 @@ export function NotificationProvider({
     }
   }, []);
 
-  // Fetch once on mount; individual pages call refresh() after mutations.
   useEffect(() => {
+    // Wait until auth resolves so we know the user's role.
+    if (authLoading) return;
+
+    // Viewer-tier roles have no notification bell in the UI.
+    // Skip the fetch entirely to avoid a wasted DB round-trip.
+    if (!user || !NOTIF_ROLES.includes(user.role)) {
+      setLoading(false);
+      return;
+    }
+
     refresh();
-  }, [refresh]);
+  }, [authLoading, user, refresh]);
 
   return (
     <NotificationContext.Provider

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
       return notFound("projectId required");
     }
 
-    const [project, boqItems, activities, issues, progressRecords] =
+    const [project, boqItems, activities, openIssues, progressRecords] =
       await Promise.all([
         prisma.project.findUnique({
           where: { id: projectId },
@@ -64,13 +64,10 @@ export async function GET(req: NextRequest) {
           },
         }),
 
-        prisma.issue.findMany({
-          where: {
-            projectId,
-          },
-          select: {
-            status: true,
-          },
+        // Count open issues directly in the database — avoids loading all issue rows
+        // just to filter them in JavaScript.
+        prisma.issue.count({
+          where: { projectId, status: { not: "CLOSED" } },
         }),
 
         prisma.progressRecord.findMany({
@@ -176,9 +173,7 @@ export async function GET(req: NextRequest) {
         finishDate: activity.finishDate,
       }));
 
-    const openIssues = issues.filter(
-      (issue) => issue.status !== "CLOSED"
-    ).length;
+    // openIssues is already a number from prisma.issue.count() above.
 
     const criticalActivities = activities.filter(
       (activity) =>

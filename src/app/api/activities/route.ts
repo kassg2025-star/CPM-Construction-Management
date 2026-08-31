@@ -21,11 +21,33 @@ export async function GET(req: NextRequest) {
   if (!session) return unauthorized();
   const { searchParams } = new URL(req.url);
   const projectId = searchParams.get("projectId");
-  const activities = await prisma.activity.findMany({
-    where: projectId ? { projectId } : {},
-    orderBy: [{ sortOrder: "asc" }, { startDate: "asc" }],
-  });
-  return ok(activities);
+  try {
+    const activities = await prisma.activity.findMany({
+      where: projectId ? { projectId } : {},
+      orderBy: [{ sortOrder: "asc" }, { startDate: "asc" }],
+      select: {
+        id: true,
+        projectId: true,
+        activityCode: true,
+        name: true,
+        startDate: true,
+        finishDate: true,
+        duration: true,
+        plannedProgress: true,
+        actualProgress: true,
+        weight: true,
+        isMilestone: true,
+        isCritical: true,
+        status: true,
+        isHeader: true,
+        sortOrder: true,
+      },
+    });
+    return ok(activities);
+  } catch (e) {
+    console.error(e);
+    return serverError();
+  }
 }
 
 export async function POST(req: NextRequest) {
