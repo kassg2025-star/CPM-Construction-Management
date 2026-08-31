@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProject } from "@/contexts/ProjectContext";
+import { useNotifications } from "@/contexts/NotificationContext";
 import { Bell, Search, LogOut, User, ChevronDown, X } from "lucide-react";
 import Link from "next/link";
 import { formatDate } from "@/lib/utils";
@@ -16,10 +17,10 @@ interface SearchResult {
 export function AdminTopbar() {
   const { user, logout } = useAuth();
   const { project, projects, selectProject } = useProject();
+  const { unreadCount } = useNotifications();
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
-  const [notifCount, setNotifCount] = useState(0);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -36,13 +37,6 @@ export function AdminTopbar() {
     }, 300);
     return () => clearTimeout(timer);
   }, [search, project]);
-
-  useEffect(() => {
-    fetch("/api/notifications")
-      .then((r) => r.json())
-      .then((d) => setNotifCount(d.data?.unreadCount || 0))
-      .catch(() => {});
-  }, []);
 
   const roleLabel = user?.role?.replace(/_/g, " ");
 
@@ -107,16 +101,16 @@ export function AdminTopbar() {
           </span>
         )}
 
-        {/* Notifications */}
+        {/* Notifications — count comes from shared NotificationContext (no extra fetch) */}
         <Link
           href="/admin/notifications"
           className="relative p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
           aria-label="Notifications"
         >
           <Bell size={18} />
-          {notifCount > 0 && (
+          {unreadCount > 0 && (
             <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white text-[10px] rounded-full flex items-center justify-center">
-              {notifCount > 9 ? "9+" : notifCount}
+              {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
         </Link>

@@ -23,7 +23,20 @@ export async function GET(req: NextRequest) {
     if (!session) return unauthorized();
 
     const projects = await prisma.project.findMany({
-      include: {
+      select: {
+        id: true,
+        projectCode: true,
+        name: true,
+        client: true,
+        contractor: true,
+        consultant: true,
+        location: true,
+        projectManager: true,
+        startDate: true,
+        completionDate: true,
+        contractDuration: true,
+        status: true,
+        createdAt: true,
         contract: {
           select: { originalValue: true, valueIncludingVat: true, status: true },
         },

@@ -10,118 +10,236 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const projectId = searchParams.get("projectId");
-    if (!projectId) return notFound("projectId required");
+
+    if (!projectId) {
+      return notFound("projectId required");
+    }
 
     const [project, boqItems, activities, issues, progressRecords] =
       await Promise.all([
         prisma.project.findUnique({
           where: { id: projectId },
-          include: { contract: true },
+          select: {
+            id: true,
+            name: true,
+            projectCode: true,
+            location: true,
+            startDate: true,
+            completionDate: true,
+            status: true,
+            contract: {
+              select: {
+                originalValue: true,
+              },
+            },
+          },
         }),
-        prisma.bOQItem.findMany({ where: { projectId } }),
-        prisma.activity.findMany({ where: { projectId } }),
-        prisma.issue.findMany({ where: { projectId } }),
+
+        prisma.bOQItem.findMany({
+          where: {
+            projectId,
+            rowType: "ITEM",
+          },
+          select: {
+            originalAmount: true,
+            earnedValue: true,
+            actualCost: true,
+          },
+        }),
+
+        prisma.activity.findMany({
+          where: {
+            projectId,
+            isHeader: false,
+          },
+          select: {
+            id: true,
+            name: true,
+            plannedProgress: true,
+            actualProgress: true,
+            weight: true,
+            isCritical: true,
+            status: true,
+            finishDate: true,
+          },
+        }),
+
+        prisma.issue.findMany({
+          where: {
+            projectId,
+          },
+          select: {
+            status: true,
+          },
+        }),
+
         prisma.progressRecord.findMany({
-          where: { projectId },
-          orderBy: { date: "desc" },
+          where: {
+            projectId,
+          },
+          select: {
+            date: true,
+            plannedPct: true,
+            actualPct: true,
+          },
+          orderBy: {
+            date: "desc",
+          },
           take: 24,
         }),
       ]);
 
-    if (!project) return notFound();
+    if (!project) {
+      return notFound();
+    }
 
-    const schedulableActivities = activities.filter((a) => !a.isHeader);
+    const contractValue = project.contract?.originalValue ?? 0;
 
-    const billableBoqItems = boqItems.filter(
-      (i) => !i.rowType || i.rowType === "ITEM"
+    // BOQ calculations
+    const boqTotal = boqItems.reduce(
+      (sum, item) => sum + item.originalAmount,
+      0
     );
 
-    // ── BOQ calculations ────────────────────────────────────────────────────
-    const contractValue = project.contract?.originalValue ?? 0;
-    const boqTotal      = billableBoqItems.reduce((s, i) => s + i.originalAmount, 0);
-    const boqCompleted  = billableBoqItems.reduce((s, i) => s + i.earnedValue, 0);
-    const boqRemaining  = boqTotal - boqCompleted;
+    const boqCompleted = boqItems.reduce(
+      (sum, item) => sum + item.earnedValue,
+      0
+    );
 
-    // ── Progress calculations ──────────────────────────────────────────────
-    const totalWeight   = schedulableActivities.reduce((s, a) => s + a.weight, 0) || 1;
-    const plannedPct    = schedulableActivities.reduce((s, a) => s + (a.plannedProgress * a.weight) / totalWeight, 0);
-    const actualPct     = schedulableActivities.reduce((s, a) => s + (a.actualProgress  * a.weight) / totalWeight, 0);
+    const boqRemaining = boqTotal - boqCompleted;
 
-    // ── EVM ───────────────────────────────────────────────────────────────
-    const pv            = (plannedPct / 100) * contractValue;
-    const ev            = (actualPct  / 100) * contractValue;
-    const ac            = billableBoqItems.reduce((s, i) => s + i.actualCost, 0);
-    const cpi           = ac > 0 ? ev / ac : 1;
-    const spi           = pv > 0 ? ev / pv : 1;
+    // Progress calculations
+    const totalWeight =
+      activities.reduce((sum, activity) => sum + activity.weight, 0) || 1;
 
-    // ── S-Curve data from progress records ────────────────────────────────
-    const sCurveMap = new Map<string, { planned: number; actual: number }>();
-    for (const r of progressRecords) {
-      const key = r.date.toISOString().substring(0, 7);
-      const existing = sCurveMap.get(key) ?? { planned: 0, actual: 0 };
+    const plannedPct = activities.reduce(
+      (sum, activity) =>
+        sum + (activity.plannedProgress * activity.weight) / totalWeight,
+      0
+    );
+
+    const actualPct = activities.reduce(
+      (sum, activity) =>
+        sum + (activity.actualProgress * activity.weight) / totalWeight,
+      0
+    );
+
+    // Earned Value Management
+    const pv = (plannedPct / 100) * contractValue;
+    const ev = (actualPct / 100) * contractValue;
+
+    const actualCost = boqItems.reduce(
+      (sum, item) => sum + item.actualCost,
+      0
+    );
+
+    const cpi = actualCost > 0 ? ev / actualCost : 1;
+    const spi = pv > 0 ? ev / pv : 1;
+
+    // S-Curve
+    const sCurveMap = new Map<
+      string,
+      { planned: number; actual: number }
+    >();
+
+    for (const record of progressRecords) {
+      const key = record.date.toISOString().substring(0, 7);
+
+      const existing = sCurveMap.get(key) ?? {
+        planned: 0,
+        actual: 0,
+      };
+
       sCurveMap.set(key, {
-        planned: Math.max(existing.planned, r.plannedPct),
-        actual:  Math.max(existing.actual,  r.actualPct),
+        planned: Math.max(existing.planned, record.plannedPct),
+        actual: Math.max(existing.actual, record.actualPct),
       });
     }
+
     const sCurveData = Array.from(sCurveMap.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([period, v]) => ({ period, ...v }));
-
-    // ── Recent activities ─────────────────────────────────────────────────
-    const recentActivities = schedulableActivities
-      .filter((a) => a.status !== "COMPLETED")
-      .slice(0, 10)
-      .map((a) => ({
-        id:              a.id,
-        name:            a.name,
-        plannedProgress: a.plannedProgress,
-        actualProgress:  a.actualProgress,
-        isCritical:      a.isCritical,
-        finishDate:      a.finishDate,
+      .map(([period, values]) => ({
+        period,
+        ...values,
       }));
+
+    // Recent activities
+    const recentActivities = activities
+      .filter((activity) => activity.status !== "COMPLETED")
+      .slice(0, 10)
+      .map((activity) => ({
+        id: activity.id,
+        name: activity.name,
+        plannedProgress: activity.plannedProgress,
+        actualProgress: activity.actualProgress,
+        isCritical: activity.isCritical,
+        finishDate: activity.finishDate,
+      }));
+
+    const openIssues = issues.filter(
+      (issue) => issue.status !== "CLOSED"
+    ).length;
+
+    const criticalActivities = activities.filter(
+      (activity) =>
+        activity.isCritical && activity.status !== "COMPLETED"
+    ).length;
 
     return ok({
       project: {
-        id:             project.id,
-        name:           project.name,
-        projectCode:    project.projectCode,
-        location:       project.location,
-        startDate:      project.startDate,
+        id: project.id,
+        name: project.name,
+        projectCode: project.projectCode,
+        location: project.location,
+        startDate: project.startDate,
         completionDate: project.completionDate,
-        status:         project.status,
+        status: project.status,
       },
+
       kpis: {
         contractValue,
-        currentContractValue:   contractValue,
+        currentContractValue: contractValue,
+
         boqTotal,
         boqCompleted,
         boqRemaining,
-        plannedProgress:    +plannedPct.toFixed(2),
-        actualProgress:     +actualPct.toFixed(2),
-        progressVariance:   +(actualPct - plannedPct).toFixed(2),
-        cpi:                +cpi.toFixed(3),
-        spi:                +spi.toFixed(3),
-        actualCost:         +ac.toFixed(2),
-        forecastFinalCost:  cpi > 0 ? +(contractValue / cpi).toFixed(2) : contractValue,
-        openIssues:         issues.filter((i) => i.status !== "CLOSED").length,
-        criticalActivities: schedulableActivities.filter((a) => a.isCritical && a.status !== "COMPLETED").length,
-        // Placeholders for modules to be built later
-        openRFIs:           0,
-        overdueRFIs:        0,
-        openNCRs:           0,
-        openSafetyIssues:   0,
-        amountCertified:    0,
-        amountPaid:         0,
+
+        plannedProgress: +plannedPct.toFixed(2),
+        actualProgress: +actualPct.toFixed(2),
+        progressVariance: +(actualPct - plannedPct).toFixed(2),
+
+        cpi: +cpi.toFixed(3),
+        spi: +spi.toFixed(3),
+
+        actualCost: +actualCost.toFixed(2),
+
+        forecastFinalCost:
+          cpi > 0
+            ? +(contractValue / cpi).toFixed(2)
+            : contractValue,
+
+        openIssues,
+        criticalActivities,
+
+        openRFIs: 0,
+        overdueRFIs: 0,
+        openNCRs: 0,
+        openSafetyIssues: 0,
+
+        amountCertified: 0,
+        amountPaid: 0,
         outstandingPayment: 0,
-        committedCost:      ac,
-        highRisks:          0,
+
+        committedCost: +actualCost.toFixed(2),
+
+        highRisks: 0,
       },
+
       sCurveData,
       recentActivities,
     });
-  } catch (e) {
-    console.error(e);
+  } catch (error) {
+    console.error("Dashboard API error:", error);
     return serverError();
   }
 }

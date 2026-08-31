@@ -8,18 +8,15 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-// ─── USERS ────────────────────────────────────────────────────────────────────
-
 model User {
-  id        String   @id @default(cuid())
-  name      String
-  email     String   @unique
-  password  String
-  role      String   @default("VIEWER")
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
+  id              String           @id @default(cuid())
+  name            String
+  email           String           @unique
+  password        String
+  role            String           @default("VIEWER")
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
   auditLogs       AuditLog[]
   boqRevisions    BOQRevision[]
   fileAttachments FileAttachment[]
@@ -30,52 +27,48 @@ model User {
   @@map("users")
 }
 
-// ─── PROJECTS ─────────────────────────────────────────────────────────────────
-
 model Project {
-  id               String   @id @default(cuid())
-  projectCode      String   @unique
+  id               String           @id @default(cuid())
+  projectCode      String           @unique
   name             String
   client           String
   contractor       String
-  consultant       String   @default("")
+  consultant       String           @default("")
   location         String
   projectManager   String
   startDate        DateTime
   completionDate   DateTime
   contractDuration Int
-  status           String   @default("ACTIVE")
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  status           String           @default("ACTIVE")
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  activities       Activity[]
+  auditLogs        AuditLog[]
+  boqItems         BOQItem[]
+  contract         Contract?
+  documents        Document[]
+  fileAttachments  FileAttachment[]
+  issues           Issue[]
+  notifications    Notification[]
+  progressRecords  ProgressRecord[]
+  members          ProjectMember[]
 
-  activities      Activity[]
-  auditLogs       AuditLog[]
-  boqItems        BOQItem[]
-  contract        Contract?
-  documents       Document[]
-  fileAttachments FileAttachment[]
-  issues          Issue[]
-  notifications   Notification[]
-  progressRecords ProgressRecord[]
-  members         ProjectMember[]
-
+  @@index([createdAt])
   @@map("projects")
 }
 
 model ProjectMember {
-  id        String @id @default(cuid())
+  id        String  @id @default(cuid())
   projectId String
   userId    String
-  role      String @default("VIEWER")
-
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String  @default("VIEWER")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, userId])
+  @@index([userId])
   @@map("project_members")
 }
-
-// ─── CONTRACT ─────────────────────────────────────────────────────────────────
 
 model Contract {
   id                String   @id @default(cuid())
@@ -92,40 +85,38 @@ model Contract {
   status            String   @default("ACTIVE")
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
-
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("contracts")
 }
 
-// ─── BOQ ─────────────────────────────────────────────────────────────────────
-
 model BOQItem {
-  id             String   @id @default(cuid())
+  id             String           @id @default(cuid())
   projectId      String
   boqNo          String
   description    String
   specification  String?
-  unit           String   @default("")
-  originalQty    Float    @default(0)
+  unit           String           @default("")
+  originalQty    Float            @default(0)
   revisedQty     Float?
-  rate           Float    @default(0)
-  originalAmount Float    @default(0)
+  rate           Float            @default(0)
+  originalAmount Float            @default(0)
   revisedAmount  Float?
-  executedQty    Float    @default(0)
-  progress       Float    @default(0)
-  plannedValue   Float    @default(0)
-  earnedValue    Float    @default(0)
-  actualCost     Float    @default(0)
-  sortOrder      Int      @default(0)
-  rowType        String   @default("ITEM")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  executedQty    Float            @default(0)
+  progress       Float            @default(0)
+  plannedValue   Float            @default(0)
+  earnedValue    Float            @default(0)
+  actualCost     Float            @default(0)
+  sortOrder      Int              @default(0)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  rowType        String           @default("ITEM")
+  project        Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisions      BOQRevision[]
+  progressRecs   ProgressRecord[]
 
-  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  revisions    BOQRevision[]
-  progressRecs ProgressRecord[]
-
+  @@index([projectId])
+  @@index([projectId, rowType])
   @@map("boq_items")
 }
 
@@ -139,64 +130,62 @@ model BOQRevision {
   reason    String?
   revisedBy String
   revisedAt DateTime @default(now())
-
-  boqItem BOQItem @relation(fields: [boqItemId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [revisedBy], references: [id])
+  boqItem   BOQItem  @relation(fields: [boqItemId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [revisedBy], references: [id])
 
   @@map("boq_revisions")
 }
 
-// ─── ACTIVITIES ───────────────────────────────────────────────────────────────
-
 model Activity {
-  id              String   @id @default(cuid())
+  id              String           @id @default(cuid())
   projectId       String
   activityCode    String
   name            String
   startDate       DateTime
   finishDate      DateTime
-  duration        Int      @default(0)
-  plannedProgress Float    @default(0)
-  actualProgress  Float    @default(0)
-  weight          Float    @default(1)
-  isMilestone     Boolean  @default(false)
-  isCritical      Boolean  @default(false)
-  isHeader        Boolean  @default(false)
-  sortOrder       Int      @default(0)
-  status          String   @default("NOT_STARTED")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  duration        Int              @default(0)
+  plannedProgress Float            @default(0)
+  actualProgress  Float            @default(0)
+  weight          Float            @default(1)
+  isMilestone     Boolean          @default(false)
+  isCritical      Boolean          @default(false)
+  status          String           @default("NOT_STARTED")
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  isHeader        Boolean          @default(false)
+  sortOrder       Int              @default(0)
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  progressRecs    ProgressRecord[]
 
-  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  progressRecs ProgressRecord[]
-
+  @@index([projectId])
+  @@index([projectId, isHeader])
+  @@index([projectId, status])
   @@map("activities")
 }
 
-// ─── PROGRESS ─────────────────────────────────────────────────────────────────
-
 model ProgressRecord {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   projectId  String
   activityId String?
   boqItemId  String?
   date       DateTime
-  period     String   @default("MONTHLY")
-  plannedPct Float    @default(0)
-  actualPct  Float    @default(0)
+  period     String    @default("MONTHLY")
+  plannedPct Float     @default(0)
+  actualPct  Float     @default(0)
   notes      String?
   recordedBy String
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
+  activity   Activity? @relation(fields: [activityId], references: [id])
+  boqItem    BOQItem?  @relation(fields: [boqItemId], references: [id])
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user       User      @relation(fields: [recordedBy], references: [id])
 
-  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  activity Activity? @relation(fields: [activityId], references: [id])
-  boqItem  BOQItem?  @relation(fields: [boqItemId], references: [id])
-  user     User      @relation(fields: [recordedBy], references: [id])
-
+  @@index([projectId, date])
+  @@index([activityId])
+  @@index([boqItemId])
+  @@index([recordedBy])
   @@map("progress_records")
 }
-
-// ─── DOCUMENTS ────────────────────────────────────────────────────────────────
 
 model Document {
   id          String   @id @default(cuid())
@@ -211,13 +200,11 @@ model Document {
   uploadedBy  String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
+  @@index([projectId])
   @@map("documents")
 }
-
-// ─── ISSUES ───────────────────────────────────────────────────────────────────
 
 model Issue {
   id          String    @id @default(cuid())
@@ -229,13 +216,12 @@ model Issue {
   dueDate     DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
+  @@index([projectId])
+  @@index([projectId, status])
   @@map("issues")
 }
-
-// ─── FILE ATTACHMENTS ─────────────────────────────────────────────────────────
 
 model FileAttachment {
   id           String   @id @default(cuid())
@@ -251,14 +237,13 @@ model FileAttachment {
   uploadedById String
   uploadedAt   DateTime @default(now())
   isPublic     Boolean  @default(false)
+  project      Project? @relation(fields: [projectId], references: [id])
+  uploader     User     @relation(fields: [uploadedById], references: [id])
 
-  project  Project? @relation(fields: [projectId], references: [id])
-  uploader User     @relation(fields: [uploadedById], references: [id])
-
+  @@index([projectId])
+  @@index([uploadedById])
   @@map("file_attachments")
 }
-
-// ─── IMPORT LOG ───────────────────────────────────────────────────────────────
 
 model ImportLog {
   id          String   @id @default(cuid())
@@ -275,8 +260,6 @@ model ImportLog {
   @@map("import_logs")
 }
 
-// ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
-
 model Notification {
   id        String   @id @default(cuid())
   projectId String?
@@ -287,14 +270,14 @@ model Notification {
   link      String?
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
+  @@index([userId, createdAt])
+  @@index([userId, isRead])
+  @@index([projectId])
   @@map("notifications")
 }
-
-// ─── AUDIT LOG ────────────────────────────────────────────────────────────────
 
 model AuditLog {
   id        String   @id @default(cuid())
@@ -306,9 +289,11 @@ model AuditLog {
   oldValue  Json?
   newValue  Json?
   createdAt DateTime @default(now())
+  project   Project? @relation(fields: [projectId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
 
-  user    User     @relation(fields: [userId], references: [id])
-  project Project? @relation(fields: [projectId], references: [id])
-
+  @@index([userId])
+  @@index([projectId])
+  @@index([createdAt])
   @@map("audit_logs")
 }
