@@ -8,7 +8,15 @@ import { formatPercent } from "@/lib/utils";
 
 export default function ViewerProgress() {
   const { project } = useProject();
-  const [activities, setActivities] = useState<{ id: string; name: string; activityCode: string; plannedProgress: number; actualProgress: number; status: string }[]>([]);
+  const [activities, setActivities] = useState<{
+    id: string;
+    name: string;
+    activityCode: string;
+    plannedProgress: number;
+    actualProgress: number;
+    weight: number;
+    status: string;
+  }[]>([]);
 
   useEffect(() => {
     if (!project) return;
@@ -17,9 +25,10 @@ export default function ViewerProgress() {
       .then((d) => setActivities(d.data || []));
   }, [project]);
 
-  const totalWeight = activities.reduce((s, a) => s + 1, 0);
-  const overall = totalWeight > 0 ? activities.reduce((s, a) => s + a.actualProgress, 0) / totalWeight : 0;
-  const planned = totalWeight > 0 ? activities.reduce((s, a) => s + a.plannedProgress, 0) / totalWeight : 0;
+  // Use weighted average — matches the dashboard calculation in /api/dashboard
+  const totalWeight = activities.reduce((s, a) => s + (a.weight ?? 1), 0) || 1;
+  const overall = activities.reduce((s, a) => s + (a.actualProgress * (a.weight ?? 1)) / totalWeight, 0);
+  const planned = activities.reduce((s, a) => s + (a.plannedProgress * (a.weight ?? 1)) / totalWeight, 0);
 
   return (
     <div className="space-y-6">

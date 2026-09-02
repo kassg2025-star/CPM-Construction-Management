@@ -30,6 +30,12 @@ export async function GET(req: NextRequest) {
             contract: {
               select: {
                 originalValue: true,
+                approvedVariations: true,
+                currentValue: true,
+                certifiedToDate: true,
+                paidToDate: true,
+                retentionPercent: true,
+                revisedCompletionDate: true,
               },
             },
           },
@@ -91,6 +97,11 @@ export async function GET(req: NextRequest) {
     }
 
     const contractValue = project.contract?.originalValue ?? 0;
+    // currentContractValue = original + approved variations
+    const currentContractValue =
+      project.contract?.currentValue && project.contract.currentValue > 0
+        ? project.contract.currentValue
+        : contractValue + (project.contract?.approvedVariations ?? 0);
 
     // BOQ calculations
     const boqTotal = boqItems.reduce(
@@ -121,9 +132,9 @@ export async function GET(req: NextRequest) {
       0
     );
 
-    // Earned Value Management
-    const pv = (plannedPct / 100) * contractValue;
-    const ev = (actualPct / 100) * contractValue;
+    // Earned Value Management — use currentContractValue so variations are reflected
+    const pv = (plannedPct / 100) * currentContractValue;
+    const ev = (actualPct / 100) * currentContractValue;
 
     const actualCost = boqItems.reduce(
       (sum, item) => sum + item.actualCost,
@@ -193,7 +204,7 @@ export async function GET(req: NextRequest) {
 
       kpis: {
         contractValue,
-        currentContractValue: contractValue,
+        currentContractValue,
 
         boqTotal,
         boqCompleted,
@@ -210,8 +221,8 @@ export async function GET(req: NextRequest) {
 
         forecastFinalCost:
           cpi > 0
-            ? +(contractValue / cpi).toFixed(2)
-            : contractValue,
+            ? +(currentContractValue / cpi).toFixed(2)
+            : currentContractValue,
 
         openIssues,
         criticalActivities,
@@ -221,11 +232,17 @@ export async function GET(req: NextRequest) {
         openNCRs: 0,
         openSafetyIssues: 0,
 
-        amountCertified: 0,
-        amountPaid: 0,
-        outstandingPayment: 0,
+        amountCertified: +(project.contract?.certifiedToDate ?? 0).toFixed(2),
+        amountPaid: +(project.contract?.paidToDate ?? 0).toFixed(2),
+        outstandingPayment: +(
+          (project.contract?.certifiedToDate ?? 0) -
+          (project.contract?.paidToDate ?? 0)
+        ).toFixed(2),
 
         committedCost: +actualCost.toFixed(2),
+        approvedVariations: +(project.contract?.approvedVariations ?? 0).toFixed(2),
+        retentionPercent: project.contract?.retentionPercent ?? 5,
+        revisedCompletionDate: project.contract?.revisedCompletionDate ?? null,
 
         highRisks: 0,
       },

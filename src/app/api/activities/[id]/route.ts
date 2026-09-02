@@ -18,6 +18,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         ...body,
         startDate: body.startDate ? new Date(body.startDate) : undefined,
         finishDate: body.finishDate ? new Date(body.finishDate) : undefined,
+        baselineStartDate: body.baselineStartDate
+          ? new Date(body.baselineStartDate)
+          : body.baselineStartDate === null ? null : undefined,
+        baselineFinishDate: body.baselineFinishDate
+          ? new Date(body.baselineFinishDate)
+          : body.baselineFinishDate === null ? null : undefined,
         updatedAt: new Date(),
       },
     });

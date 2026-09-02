@@ -5,7 +5,8 @@ import { ok, created, unauthorized, forbidden, serverError } from "@/lib/api-res
 import { z } from "zod";
 
 const activitySchema = z.object({
-  projectId: z.string().uuid(),
+  projectId: z.string().min(1),
+  wbsNodeId: z.string().optional().nullable(),
   activityCode: z.string().min(1),
   name: z.string().min(1),
   startDate: z.string(),
@@ -14,6 +15,11 @@ const activitySchema = z.object({
   weight: z.number().default(1),
   isMilestone: z.boolean().default(false),
   isCritical: z.boolean().default(false),
+  baselineStartDate: z.string().optional().nullable(),
+  baselineFinishDate: z.string().optional().nullable(),
+  totalFloat: z.number().optional().nullable(),
+  freeFloat: z.number().optional().nullable(),
+  predecessors: z.any().optional().nullable(),
 });
 
 export async function GET(req: NextRequest) {
@@ -41,6 +47,10 @@ export async function GET(req: NextRequest) {
         status: true,
         isHeader: true,
         sortOrder: true,
+        wbsNodeId: true,
+        baselineStartDate: true,
+        baselineFinishDate: true,
+        totalFloat: true,
       },
     });
     return ok(activities);
@@ -59,9 +69,21 @@ export async function POST(req: NextRequest) {
     const data = activitySchema.parse(body);
     const activity = await prisma.activity.create({
       data: {
-        ...data,
+        projectId: data.projectId,
+        wbsNodeId: data.wbsNodeId ?? null,
+        activityCode: data.activityCode,
+        name: data.name,
         startDate: new Date(data.startDate),
         finishDate: new Date(data.finishDate),
+        duration: data.duration,
+        weight: data.weight,
+        isMilestone: data.isMilestone,
+        isCritical: data.isCritical,
+        baselineStartDate: data.baselineStartDate ? new Date(data.baselineStartDate) : null,
+        baselineFinishDate: data.baselineFinishDate ? new Date(data.baselineFinishDate) : null,
+        totalFloat: data.totalFloat ?? null,
+        freeFloat: data.freeFloat ?? null,
+        predecessors: data.predecessors ?? null,
       },
     });
     await createAuditLog(session.userId, "CREATE", "ACTIVITY", activity.id, null, activity, data.projectId);

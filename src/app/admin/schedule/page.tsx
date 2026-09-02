@@ -213,12 +213,11 @@ export default function SchedulePage() {
     setSaving(true);
     try {
       const pct = parseFloat(progressValue);
-      await fetch(`/api/activities/${progressModal.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ actualProgress: pct }),
-      });
-      await fetch("/api/progress", {
+      if (isNaN(pct) || pct < 0 || pct > 100) return;
+      // POST /api/progress creates the ProgressRecord and also updates
+      // Activity.actualProgress and status as a side-effect — no separate
+      // PATCH needed, which avoids a duplicate write.
+      const r = await fetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -230,6 +229,7 @@ export default function SchedulePage() {
           actualPct: pct,
         }),
       });
+      if (!r.ok) return; // server error logged server-side
       setProgressModal(null);
       setProgressValue("");
       load();

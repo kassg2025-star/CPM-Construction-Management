@@ -52,6 +52,12 @@ model Project {
   notifications    Notification[]
   progressRecords  ProgressRecord[]
   members          ProjectMember[]
+  wbsNodes         WBSNode[]
+  variations       Variation[]
+  eotEvents        EOTEvent[]
+  ipcs             IPC[]
+  cashFlowPeriods  CashFlowPeriod[]
+  claims           Claim[]
 
   @@index([createdAt])
   @@map("projects")
@@ -71,28 +77,62 @@ model ProjectMember {
 }
 
 model Contract {
-  id                String   @id @default(cuid())
-  projectId         String   @unique
-  contractNumber    String
-  contractType      String   @default("LUMP_SUM")
-  originalValue     Float
-  vat               Float    @default(0)
-  valueIncludingVat Float
-  advancePayment    Float    @default(0)
-  retentionPercent  Float    @default(5)
-  startDate         DateTime
-  completionDate    DateTime
-  status            String   @default("ACTIVE")
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  id                  String   @id @default(cuid())
+  projectId           String   @unique
+  contractNumber      String
+  contractType        String   @default("LUMP_SUM")
+  originalValue       Float
+  approvedVariations  Float    @default(0)
+  currentValue        Float    @default(0)
+  vat                 Float    @default(0)
+  valueIncludingVat   Float
+  advancePayment      Float    @default(0)
+  retentionPercent    Float    @default(5)
+  certifiedToDate     Float    @default(0)
+  paidToDate          Float    @default(0)
+  startDate           DateTime
+  completionDate      DateTime
+  revisedCompletionDate DateTime?
+  status              String   @default("ACTIVE")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  project             Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("contracts")
+}
+
+// ─── WBS ─────────────────────────────────────────────────────────────────────
+// Hierarchical Work Breakdown Structure. Nodes are self-referencing via parentId.
+// Level 1 = major discipline (e.g. "CIVIL WORKS")
+// Level 2 = sub-section (e.g. "SUBSTRUCTURE")
+// Level 3+ = work packages that Activities and BOQ items attach to.
+model WBSNode {
+  id          String    @id @default(cuid())
+  projectId   String
+  parentId    String?
+  code        String
+  name        String
+  level       Int       @default(1)
+  sortOrder   Int       @default(0)
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent      WBSNode?  @relation("WBSChildren", fields: [parentId], references: [id])
+  children    WBSNode[] @relation("WBSChildren")
+  activities  Activity[]
+  boqItems    BOQItem[]
+
+  @@unique([projectId, code])
+  @@index([projectId])
+  @@index([projectId, parentId])
+  @@map("wbs_nodes")
 }
 
 model BOQItem {
   id             String           @id @default(cuid())
   projectId      String
+  wbsNodeId      String?
   boqNo          String
   description    String
   specification  String?
@@ -103,6 +143,7 @@ model BOQItem {
   originalAmount Float            @default(0)
   revisedAmount  Float?
   executedQty    Float            @default(0)
+  certifiedQty   Float            @default(0)
   progress       Float            @default(0)
   plannedValue   Float            @default(0)
   earnedValue    Float            @default(0)
@@ -112,11 +153,13 @@ model BOQItem {
   updatedAt      DateTime         @updatedAt
   rowType        String           @default("ITEM")
   project        Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  wbsNode        WBSNode?         @relation(fields: [wbsNodeId], references: [id])
   revisions      BOQRevision[]
   progressRecs   ProgressRecord[]
 
   @@index([projectId])
   @@index([projectId, rowType])
+  @@index([wbsNodeId])
   @@map("boq_items")
 }
 
@@ -137,29 +180,37 @@ model BOQRevision {
 }
 
 model Activity {
-  id              String           @id @default(cuid())
-  projectId       String
-  activityCode    String
-  name            String
-  startDate       DateTime
-  finishDate      DateTime
-  duration        Int              @default(0)
-  plannedProgress Float            @default(0)
-  actualProgress  Float            @default(0)
-  weight          Float            @default(1)
-  isMilestone     Boolean          @default(false)
-  isCritical      Boolean          @default(false)
-  status          String           @default("NOT_STARTED")
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  isHeader        Boolean          @default(false)
-  sortOrder       Int              @default(0)
-  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  progressRecs    ProgressRecord[]
+  id                    String           @id @default(cuid())
+  projectId             String
+  wbsNodeId             String?
+  activityCode          String
+  name                  String
+  startDate             DateTime
+  finishDate            DateTime
+  baselineStartDate     DateTime?
+  baselineFinishDate    DateTime?
+  duration              Int              @default(0)
+  totalFloat            Float?
+  freeFloat             Float?
+  predecessors          Json?
+  plannedProgress       Float            @default(0)
+  actualProgress        Float            @default(0)
+  weight                Float            @default(1)
+  isMilestone           Boolean          @default(false)
+  isCritical            Boolean          @default(false)
+  status                String           @default("NOT_STARTED")
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  isHeader              Boolean          @default(false)
+  sortOrder             Int              @default(0)
+  project               Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  wbsNode               WBSNode?         @relation(fields: [wbsNodeId], references: [id])
+  progressRecs          ProgressRecord[]
 
   @@index([projectId])
   @@index([projectId, isHeader])
   @@index([projectId, status])
+  @@index([wbsNodeId])
   @@map("activities")
 }
 
@@ -277,6 +328,140 @@ model Notification {
   @@index([userId, isRead])
   @@index([projectId])
   @@map("notifications")
+}
+
+// ─── COMMERCIAL MODULES ──────────────────────────────────────────────────────
+
+// Variations / Change Orders
+// Each variation adjusts the contract value. Approved variations roll up into
+// Contract.approvedVariations and Contract.currentValue.
+model Variation {
+  id             String   @id @default(cuid())
+  projectId      String
+  variationNo    String
+  title          String
+  description    String?
+  category       String   @default("SCOPE")    // SCOPE | DESIGN | EMPLOYER | UNFORESEEN | PROVISIONAL
+  submittedDate  DateTime
+  approvedDate   DateTime?
+  originalAmount Float    @default(0)
+  approvedAmount Float    @default(0)
+  status         String   @default("SUBMITTED") // SUBMITTED | UNDER_REVIEW | APPROVED | REJECTED | WITHDRAWN
+  submittedBy    String?
+  approvedBy     String?
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([projectId, status])
+  @@map("variations")
+}
+
+// Extension of Time
+// Each EOT event records a delay claim against the contract programme.
+model EOTEvent {
+  id             String   @id @default(cuid())
+  projectId      String
+  eotNo          String
+  title          String
+  description    String?
+  category       String   @default("EMPLOYER")  // EMPLOYER | FORCE_MAJEURE | WEATHER | VARIATION | OTHER
+  impactDays     Int      @default(0)
+  grantedDays    Int      @default(0)
+  submittedDate  DateTime
+  approvedDate   DateTime?
+  status         String   @default("SUBMITTED") // SUBMITTED | UNDER_REVIEW | APPROVED | PARTIALLY_APPROVED | REJECTED
+  relatedVariationId String?
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([projectId, status])
+  @@map("eot_events")
+}
+
+// IPC — Interim Payment Certificates
+// Each IPC represents one payment cycle certified by the engineer/consultant.
+model IPC {
+  id                 String   @id @default(cuid())
+  projectId          String
+  ipcNo              Int
+  periodFrom         DateTime
+  periodTo           DateTime
+  submittedDate      DateTime
+  certifiedDate      DateTime?
+  paidDate           DateTime?
+  grossValuation     Float    @default(0)   // cumulative value of work done
+  previousCertified  Float    @default(0)   // sum of all previous IPCs
+  thisCertificate    Float    @default(0)   // grossValuation - previousCertified
+  retentionHeld      Float    @default(0)
+  advanceRecovery    Float    @default(0)
+  netPayable         Float    @default(0)   // thisCertificate - retentionHeld - advanceRecovery
+  amountPaid         Float    @default(0)
+  status             String   @default("DRAFT") // DRAFT | SUBMITTED | CERTIFIED | PAID | DISPUTED
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  project            Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, ipcNo])
+  @@index([projectId])
+  @@index([projectId, status])
+  @@map("ipcs")
+}
+
+// Cash Flow Periods
+// Monthly planned vs actual cash flow. Periods are generated from the contract
+// programme and updated as IPCs are certified and paid.
+model CashFlowPeriod {
+  id             String   @id @default(cuid())
+  projectId      String
+  periodDate     DateTime // first day of the month this period covers
+  label          String   // e.g. "Jan 2025"
+  plannedInflow  Float    @default(0)
+  actualInflow   Float    @default(0)
+  plannedCost    Float    @default(0)
+  actualCost     Float    @default(0)
+  cumulativePlannedInflow Float @default(0)
+  cumulativeActualInflow  Float @default(0)
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, periodDate])
+  @@index([projectId])
+  @@index([projectId, periodDate])
+  @@map("cash_flow_periods")
+}
+
+// Claims
+// Contractual claims raised by contractor or employer.
+model Claim {
+  id             String   @id @default(cuid())
+  projectId      String
+  claimNo        String
+  title          String
+  description    String?
+  claimType      String   @default("CONTRACTOR") // CONTRACTOR | EMPLOYER
+  category       String   @default("EXTENSION")  // EXTENSION | ADDITIONAL_COST | BOTH | OTHER
+  amountClaimed  Float    @default(0)
+  amountSettled  Float    @default(0)
+  submittedDate  DateTime
+  resolvedDate   DateTime?
+  status         String   @default("SUBMITTED")  // SUBMITTED | UNDER_REVIEW | NEGOTIATING | SETTLED | REJECTED | ESCALATED
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([projectId, status])
+  @@map("claims")
 }
 
 model AuditLog {
